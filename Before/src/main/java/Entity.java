@@ -49,6 +49,10 @@ public class Entity {
     public static final double TREE_ACTION_MIN = 1.000;
     public static final int TREE_HEALTH_MAX = 3;
     public static final int TREE_HEALTH_MIN = 1;
+    private static final int FAIRY_TREE_SPAWN_RADIUS = 3;
+    private static final double FAIRY_TREE_SPAWN_CHANCE = 0.4;
+    public static final String BEAVER_KEY = "beaver";
+    private static final double BEAVER_ACTION_PERIOD = 0.25;
 
     // Instance variables
     private final EntityKind kind;
@@ -139,19 +143,34 @@ public class Entity {
     }
 
     public Point nextPositionDude(WorldModel world, Point destPos) {
-        int horiz = Integer.signum(destPos.x - this.position.x);
-        Point newPos = new Point(this.position.x + horiz, this.position.y);
+        Queue<Point> queue = new ArrayDeque<>();
+        Map<Point, Point> firstSteps = new HashMap<>();
+        queue.add(this.position);
+        firstSteps.put(this.position, this.position);
 
-        if (horiz == 0 || world.isOccupied(newPos) && world.getOccupancyCell(newPos).kind != EntityKind.STUMP) {
-            int vert = Integer.signum(destPos.y - this.position.y);
-            newPos = new Point(this.position.x, this.position.y + vert);
+        int[][] directions = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!queue.isEmpty()) {
+            Point current = queue.remove();
+            if (current.adjacent(destPos)) {
+                return firstSteps.get(current);
+            }
 
-            if (vert == 0 || world.isOccupied(newPos) && world.getOccupancyCell(newPos).kind != EntityKind.STUMP) {
-                newPos = this.position;
+            for (int[] direction : directions) {
+                Point next = new Point(current.x + direction[0], current.y + direction[1]);
+                if (!world.withinBounds(next) || firstSteps.containsKey(next) || next.equals(destPos)) {
+                    continue;
+                }
+
+                if (world.isOccupied(next) && world.getOccupancyCell(next).kind != EntityKind.STUMP) {
+                    continue;
+                }
+
+                firstSteps.put(next, current.equals(this.position) ? next : firstSteps.get(current));
+                queue.add(next);
             }
         }
 
-        return newPos;
+        return this.position;
     }
 
     public Point nextPositionFairy(WorldModel world, Point destPos) {
@@ -264,6 +283,7 @@ public class Entity {
     }
 
     public void transformFull(WorldModel world, EventScheduler scheduler, ImageStore imageStore) {
+        world.addWoodCollected(this.resourceCount);
         Entity dude = createDudeNotFull(this.id, this.position, this.actionPeriod, this.animationPeriod, this.resourceLimit, this.images);
 
         world.removeEntity(scheduler, this);
@@ -274,7 +294,7 @@ public class Entity {
 
     public boolean transformNotFull(WorldModel world, EventScheduler scheduler, ImageStore imageStore) {
         if (this.resourceCount >= this.resourceLimit) {
-            Entity dude = createDudeFull(this.id, this.position, this.actionPeriod, this.animationPeriod, this.resourceLimit, this.images);
+            Entity dude = createDudeFull(this.id, this.position, this.actionPeriod, this.animationPeriod, this.resourceLimit, this.resourceCount, this.images);
 
             world.removeEntity(scheduler, this);
             scheduler.unscheduleAllEvents(this);
@@ -319,6 +339,10 @@ public class Entity {
                 scheduler.scheduleEvent(this, Action.createAnimationAction(this, 0), getAnimationPeriod());
                 break;
 
+            case BEAVER:
+                scheduler.scheduleEvent(this, Action.createActivityAction(this, world, imageStore), this.actionPeriod);
+                break;
+
             default:
         }
     }
@@ -334,11 +358,75 @@ public class Entity {
     }
 
     public void executeDudeNotFullActivity(WorldModel world, ImageStore imageStore, EventScheduler scheduler) {
-        Optional<Entity> target = world.findNearest(this.position, new ArrayList<>(Arrays.asList(EntityKind.TREE, EntityKind.SAPLING)));
+        Optional<Entity> target = world.findNearest(this.position, List.of(EntityKind.TREE));
 
         if (target.isEmpty() || !this.moveToNotFull(world, target.get(), scheduler) || !this.transformNotFull(world, scheduler, imageStore)) {
             scheduler.scheduleEvent(this, Action.createActivityAction(this, world, imageStore), this.actionPeriod);
         }
+    }
+
+    public void executeBeaverActivity(WorldModel world, ImageStore imageStore, EventScheduler scheduler) {
+        Optional<Entity> target = world.findNearest(this.position, List.of(EntityKind.TREE));
+        if (target.isPresent()) {
+            Entity tree = target.get();
+            if (this.position.adjacent(tree.position)) {
+                world.removeEntity(scheduler, tree);
+            } else {
+                Point nextPosition = this.nextPositionDude(world, tree.position);
+                if (!this.position.equals(nextPosition)) {
+                    world.moveEntity(scheduler, this, nextPosition);
+                }
+            }
+            scheduler.scheduleEvent(this, Action.createActivityAction(this, world, imageStore), this.actionPeriod);
+            return;
+        }
+
+        if (this.isAtWorldBorder(world)) {
+            world.removeEntity(scheduler, this);
+            return;
+        }
+
+        Point nextPosition = this.nextPositionToBorder(world);
+        if (!this.position.equals(nextPosition)) {
+            world.moveEntity(scheduler, this, nextPosition);
+        }
+        scheduler.scheduleEvent(this, Action.createActivityAction(this, world, imageStore), this.actionPeriod);
+    }
+
+    private boolean isAtWorldBorder(WorldModel world) {
+        return this.position.x == 0 || this.position.y == 0
+                || this.position.x == world.getCols() - 1 || this.position.y == world.getRows() - 1;
+    }
+
+    private Point nextPositionToBorder(WorldModel world) {
+        Queue<Point> queue = new ArrayDeque<>();
+        Map<Point, Point> firstSteps = new HashMap<>();
+        queue.add(this.position);
+        firstSteps.put(this.position, this.position);
+
+        int[][] directions = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!queue.isEmpty()) {
+            Point current = queue.remove();
+            for (int[] direction : directions) {
+                Point next = new Point(current.x + direction[0], current.y + direction[1]);
+                if (!world.withinBounds(next) || firstSteps.containsKey(next)) {
+                    continue;
+                }
+                if (world.isOccupied(next) && world.getOccupancyCell(next).kind != EntityKind.STUMP) {
+                    continue;
+                }
+
+                Point firstStep = current.equals(this.position) ? next : firstSteps.get(current);
+                if (next.x == 0 || next.y == 0
+                        || next.x == world.getCols() - 1 || next.y == world.getRows() - 1) {
+                    return firstStep;
+                }
+
+                firstSteps.put(next, firstStep);
+                queue.add(next);
+            }
+        }
+        return this.position;
     }
 
     public void executeFairyActivity(WorldModel world, ImageStore imageStore, EventScheduler scheduler) {
@@ -356,7 +444,46 @@ public class Entity {
             }
         }
 
+        spawnTreeNearFairy(world, imageStore, scheduler);
         scheduler.scheduleEvent(this, Action.createActivityAction(this, world, imageStore), this.actionPeriod);
+    }
+
+    private void spawnTreeNearFairy(WorldModel world, ImageStore imageStore, EventScheduler scheduler) {
+        if (Math.random() >= FAIRY_TREE_SPAWN_CHANCE) {
+            return;
+        }
+
+        List<Point> availablePositions = new ArrayList<>();
+        for (int dy = -FAIRY_TREE_SPAWN_RADIUS; dy <= FAIRY_TREE_SPAWN_RADIUS; dy++) {
+            for (int dx = -FAIRY_TREE_SPAWN_RADIUS; dx <= FAIRY_TREE_SPAWN_RADIUS; dx++) {
+                if (Math.abs(dx) + Math.abs(dy) > FAIRY_TREE_SPAWN_RADIUS) {
+                    continue;
+                }
+
+                Point position = new Point(this.position.x + dx, this.position.y + dy);
+                if (world.withinBounds(position)
+                        && !world.isOccupied(position)
+                        && "grass".equals(world.getBackgroundCell(position).getId())) {
+                    availablePositions.add(position);
+                }
+            }
+        }
+
+        if (availablePositions.isEmpty()) {
+            return;
+        }
+
+        Point treePosition = availablePositions.get((int) (Math.random() * availablePositions.size()));
+        String treeId = TREE_KEY + "_" + this.id + "_" + treePosition.x + "_" + treePosition.y;
+        Entity tree = createTree(
+                treeId,
+                treePosition,
+                Functions.getNumFromRange(TREE_ACTION_MAX, TREE_ACTION_MIN),
+                Functions.getNumFromRange(TREE_ANIMATION_MAX, TREE_ANIMATION_MIN),
+                Functions.getIntFromRange(TREE_HEALTH_MAX + 1, TREE_HEALTH_MIN),
+                imageStore.getImageList(TREE_KEY));
+        world.addEntity(tree);
+        tree.scheduleActions(scheduler, world, imageStore);
     }
 
     public void executeTreeActivity(WorldModel world, ImageStore imageStore, EventScheduler scheduler) {
@@ -466,6 +593,10 @@ public class Entity {
         return new Entity(EntityKind.FAIRY, id, position, images, 0, 0, actionPeriod, animationPeriod, 0, 0);
     }
 
+    public static Entity createBeaver(String id, Point position, List<PImage> images) {
+        return new Entity(EntityKind.BEAVER, id, position, images, 0, 0, BEAVER_ACTION_PERIOD, 0, 0, 0);
+    }
+
     /**
      * Creates a new DudeNotFull.
      * @param id The Dude's id.
@@ -493,5 +624,9 @@ public class Entity {
      */
     public static Entity createDudeFull(String id, Point position, double actionPeriod, double animationPeriod, int resourceLimit, List<PImage> images) {
         return new Entity(EntityKind.DUDE_FULL, id, position, images, resourceLimit, 0, actionPeriod, animationPeriod, 0, 0);
+    }
+
+    public static Entity createDudeFull(String id, Point position, double actionPeriod, double animationPeriod, int resourceLimit, int resourceCount, List<PImage> images) {
+        return new Entity(EntityKind.DUDE_FULL, id, position, images, resourceLimit, resourceCount, actionPeriod, animationPeriod, 0, 0);
     }
 }

@@ -1,7 +1,5 @@
 import processing.core.PImage;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,7 +14,7 @@ public class DudeNotFull extends Dude {
     }
 
     public void executeActivity(WorldModel world, ImageStore imageStore, EventScheduler scheduler) {
-        Optional<Entity> target = world.findNearest(this.getPosition(), new ArrayList<>(Arrays.asList(Tree.class, Sapling.class)));
+        Optional<Entity> target = world.findNearest(this.getPosition(), List.of(Tree.class));
 
         if (target.isEmpty() || !this.moveTo(world, target.get(), scheduler) || !this.transform(world, scheduler, imageStore)) {
             scheduler.scheduleEvent(this, new Activity(this, world, imageStore), this.getActionPeriod());
@@ -36,7 +34,7 @@ public class DudeNotFull extends Dude {
     public boolean transform(WorldModel world, EventScheduler scheduler, ImageStore imageStore) {
         if (this.resourceCount >= this.getResourceLimit()) {
             Movable dude = new DudeFull(this.getId(), this.getPosition(), this.getImages(), this.getActionPeriod(),
-                    this.getAnimationPeriod(), this.getResourceLimit());
+                    this.getAnimationPeriod(), this.getResourceLimit(), this.resourceCount);
 
             world.removeEntity(scheduler, this);
             scheduler.unscheduleAllEvents(this);

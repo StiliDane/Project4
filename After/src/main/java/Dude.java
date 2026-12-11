@@ -1,6 +1,10 @@
 import processing.core.PImage;
 
+import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Queue;
 
 public abstract class Dude extends Movable {
     public static final String DUDE_KEY = "dude";
@@ -40,6 +44,37 @@ public abstract class Dude extends Movable {
             world.moveEntity(scheduler, this, nextPos);
         }
         return false;
+    }
+
+    @Override
+    public Point nextPosition(WorldModel world, Point destPos) {
+        Queue<Point> queue = new ArrayDeque<>();
+        Map<Point, Point> firstSteps = new HashMap<>();
+        Point start = this.getPosition();
+        queue.add(start);
+        firstSteps.put(start, start);
+        int[][] directions = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+        while (!queue.isEmpty()) {
+            Point current = queue.remove();
+            if (current.adjacent(destPos)) {
+                return firstSteps.get(current);
+            }
+
+            for (int[] direction : directions) {
+                Point next = new Point(current.x + direction[0], current.y + direction[1]);
+                if (!world.withinBounds(next) || firstSteps.containsKey(next) || next.equals(destPos)) {
+                    continue;
+                }
+                if (world.isOccupied(next) && world.getOccupancyCell(next).getClass() != Stump.class) {
+                    continue;
+                }
+                firstSteps.put(next, current.equals(start) ? next : firstSteps.get(current));
+                queue.add(next);
+            }
+        }
+
+        return start;
     }
 
     public abstract boolean transform(WorldModel world, EventScheduler scheduler, ImageStore imageStore);

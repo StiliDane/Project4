@@ -24,6 +24,7 @@ public final class WorldModel {
     private Background[][] background;
     private Entity[][] occupancy;
     private Set<Entity> entities;
+    private int woodCollected;
 
     public WorldModel() {
 
@@ -35,6 +36,28 @@ public final class WorldModel {
 
     public int getCols() {
         return this.numCols;
+    }
+
+    public int getWoodCollected() {
+        return this.woodCollected;
+    }
+
+    public void addWoodCollected(int amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("wood amount must not be negative");
+        }
+        this.woodCollected += amount;
+    }
+
+    public boolean trySpendWood(int amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("wood amount must not be negative");
+        }
+        if (this.woodCollected < amount) {
+            return false;
+        }
+        this.woodCollected -= amount;
+        return true;
     }
 
     public Set<Entity> getEntities() {

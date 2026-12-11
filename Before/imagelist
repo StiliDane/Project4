@@ -8,6 +8,7 @@ grass images/grass.png
 flowers images/flowers.png
 background_default images/none.bmp
 dirt images/dirt.bmp
+stone images/stone.jpg
 dirt_horiz images/dirt_horiz.png
 dirt_vert_left images/dirt_vert_right.png
 dirt_vert_right images/dirt_vert_left.png
@@ -38,3 +39,4 @@ sapling images/sapling1.png
 sapling images/sapling2.png
 sapling images/sapling3.png
 sapling images/sapling4.png
+beaver images/beaver.png

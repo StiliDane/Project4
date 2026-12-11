@@ -33,7 +33,13 @@ public final class WorldView {
 
             if (this.viewport.contains(pos)) {
                 Point viewPoint = this.viewport.worldToViewport(pos.x, pos.y);
-                this.screen.image(entity.getCurrentImage(), viewPoint.x * this.tileWidth, viewPoint.y * this.tileHeight);
+                int x = viewPoint.x * this.tileWidth;
+                int y = viewPoint.y * this.tileHeight;
+                if (entity instanceof Beaver) {
+                    this.screen.image(entity.getCurrentImage(), x, y, this.tileWidth, this.tileHeight);
+                } else {
+                    this.screen.image(entity.getCurrentImage(), x, y);
+                }
             }
         }
     }
